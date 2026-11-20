@@ -5,6 +5,7 @@ import {
   createSeriesMarkers,
   type IChartApi,
   type ISeriesApi,
+  type UTCTimestamp,
 } from "lightweight-charts";
 import type { Candle, IndicatorSettings } from "@/types/training";
 import { DEFAULT_INDICATORS } from "@/components/training/chart/indicator/indicatorDefaults";
@@ -68,6 +69,11 @@ export type TradeChartMarker = {
   count?: number;
 };
 
+export type DecisionPointMarker = {
+  candleIndex: number;
+  label: string;
+};
+
 type Props = {
   chartId: number;
   candles: Candle[];
@@ -93,6 +99,7 @@ type Props = {
   drawingRailCollapsed?: boolean;
   onToggleDrawingRail?: () => void;
   dateDisplayMode?: CandleDateDisplayMode;
+  decisionPointMarker?: DecisionPointMarker;
 };
 
 export default function CandleChart({
@@ -120,6 +127,7 @@ export default function CandleChart({
   drawingRailCollapsed = false,
   onToggleDrawingRail,
   dateDisplayMode = "ACTUAL",
+  decisionPointMarker,
 }: Props) {
   const { language, t } = useI18n();
   const locale = language === "ko" ? "ko-KR" : "en-US";
@@ -163,6 +171,7 @@ export default function CandleChart({
   const [drawingChart, setDrawingChart] = useState<IChartApi | null>(null);
   const [drawingCandleSeries, setDrawingCandleSeries] =
     useState<ISeriesApi<"Candlestick"> | null>(null);
+  const [decisionPointX, setDecisionPointX] = useState<number | null>(null);
 
   const showRsi = isIndicatorVisible(indicatorSettings, "rsi", indicatorDisplayMode);
   const showMacd = isIndicatorVisible(indicatorSettings, "macd", indicatorDisplayMode);
@@ -809,6 +818,39 @@ export default function CandleChart({
   }, [chartId, candles, indicatorSettings, maLines, showRsi, showMacd]);
 
   useEffect(() => {
+    const chart = mainChartRef.current;
+    const markerCandle = decisionPointMarker
+      ? candles[decisionPointMarker.candleIndex]
+      : undefined;
+
+    if (!chart || !markerCandle) {
+      setDecisionPointX(null);
+      return;
+    }
+
+    let animationFrame = 0;
+    const updatePosition = () => {
+      cancelAnimationFrame(animationFrame);
+      animationFrame = requestAnimationFrame(() => {
+        if (mainChartRef.current !== chart) return;
+        setDecisionPointX(
+          chart.timeScale().timeToCoordinate(
+            Math.floor(markerCandle.t / 1000) as UTCTimestamp,
+          ),
+        );
+      });
+    };
+
+    updatePosition();
+    chart.timeScale().subscribeVisibleLogicalRangeChange(updatePosition);
+
+    return () => {
+      cancelAnimationFrame(animationFrame);
+      chart.timeScale().unsubscribeVisibleLogicalRangeChange(updatePosition);
+    };
+  }, [candles, decisionPointMarker, chartId, mainHeight]);
+
+  useEffect(() => {
     if (!tradeMarkersRef.current) return;
 
     tradeMarkersRef.current.setMarkers(
@@ -867,6 +909,17 @@ export default function CandleChart({
 
       <div className="relative w-full" style={{ height: mainHeight }}>
         <div ref={mainContainerRef} className="h-full w-full" />
+        {decisionPointMarker && decisionPointX != null && (
+          <div
+            data-decision-point-marker
+            className="pointer-events-none absolute inset-y-0 z-10 border-l border-dashed border-emerald-300/70"
+            style={{ left: decisionPointX }}
+          >
+            <span className="absolute right-2 top-3 whitespace-nowrap rounded-md border border-emerald-300/30 bg-[#0a120f]/90 px-2 py-1 text-[10px] font-semibold tracking-[0.08em] text-emerald-200 shadow-sm">
+              {decisionPointMarker.label}
+            </span>
+          </div>
+        )}
         {showDrawingToolbar && drawingEditingEnabled && (
           <DrawingToolbar
             tool={drawingTool}

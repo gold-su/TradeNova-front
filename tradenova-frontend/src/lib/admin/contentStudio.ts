@@ -18,7 +18,41 @@ export function toRevealedChartCandles(contentCase: RevealedContentCase): Candle
   }));
 }
 
-export function nextVisibleIndex(contentCase: BlindContentCase, steps: 1 | 5) {
+export function shiftedVisibleIndex(contentCase: BlindContentCase, steps: -5 | -1 | 1 | 5) {
+  const firstIndex = contentCase.analysisBars - 1;
   const finalIndex = contentCase.analysisBars + contentCase.futureBars - 1;
-  return Math.min(contentCase.visibleThroughIndex + steps, finalIndex);
+  return Math.min(
+    Math.max(contentCase.visibleThroughIndex + steps, firstIndex),
+    finalIndex,
+  );
+}
+
+export function decisionPointIndex(contentCase: BlindContentCase): number {
+  return contentCase.analysisBars - 1;
+}
+
+export type ContentStudioIndicatorToggles = {
+  sma5: boolean;
+  sma20: boolean;
+  sma60: boolean;
+  volume: boolean;
+  rsi: boolean;
+};
+
+export const DEFAULT_CONTENT_STUDIO_INDICATORS: ContentStudioIndicatorToggles = {
+  sma5: false,
+  sma20: true,
+  sma60: true,
+  volume: true,
+  rsi: false,
+};
+
+export function selectedContentStudioMaPeriods(
+  toggles: ContentStudioIndicatorToggles,
+): number[] {
+  return [
+    ...(toggles.sma5 ? [5] : []),
+    ...(toggles.sma20 ? [20] : []),
+    ...(toggles.sma60 ? [60] : []),
+  ];
 }

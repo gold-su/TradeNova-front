@@ -14,6 +14,7 @@ import {
   Maximize2,
   RefreshCw,
   RotateCcw,
+  SkipBack,
   SkipForward,
 } from "lucide-react";
 import { toPng } from "html-to-image";
@@ -25,6 +26,7 @@ import {
 } from "@/api/contentStudioApi";
 import { BrandWordmark } from "@/components/brand/BrandWordmark";
 import CandleChart from "@/components/training/chart/CandleChart";
+import { DEFAULT_INDICATORS } from "@/components/training/chart/indicator/indicatorDefaults";
 import { LanguageSwitcher } from "@/components/layout/LanguageSwitcher";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -38,19 +40,25 @@ import {
   previewScaleForWidth,
 } from "@/lib/admin/contentCapture";
 import {
-  nextVisibleIndex,
+  DEFAULT_CONTENT_STUDIO_INDICATORS,
+  decisionPointIndex,
+  selectedContentStudioMaPeriods,
+  shiftedVisibleIndex,
   toBlindChartCandles,
   toRevealedChartCandles,
+  type ContentStudioIndicatorToggles,
 } from "@/lib/admin/contentStudio";
+import type { IndicatorSettings } from "@/types/training";
 
 type CaptureFrameProps = {
   contentCase: BlindContentCase | null;
   reveal: RevealedContentCase | null;
   contentNumber: number;
+  indicatorSettings: IndicatorSettings;
 };
 
 const CaptureFrame = forwardRef<HTMLDivElement, CaptureFrameProps>(function CaptureFrame(
-  { contentCase, reveal, contentNumber },
+  { contentCase, reveal, contentNumber, indicatorSettings },
   ref,
 ) {
   const { t } = useI18n();
@@ -102,6 +110,11 @@ const CaptureFrame = forwardRef<HTMLDivElement, CaptureFrameProps>(function Capt
               candles={candles}
               height={650}
               dateDisplayMode={reveal ? "ACTUAL" : "HIDDEN"}
+              indicatorSettings={indicatorSettings}
+              decisionPointMarker={contentCase ? {
+                candleIndex: decisionPointIndex(contentCase),
+                label: t("admin.studio.decisionPoint"),
+              } : undefined}
             />
           ) : (
             <div className="grid h-[650px] place-items-center px-12 text-center text-xl text-zinc-500">
@@ -160,6 +173,7 @@ function CapturePreview({
   contentCase,
   reveal,
   contentNumber,
+  indicatorSettings,
   maxWidth = CONTENT_PREVIEW_MAX_WIDTH,
 }: CaptureFrameProps & {
   captureRef: React.RefObject<HTMLDivElement | null>;
@@ -198,6 +212,7 @@ function CapturePreview({
             contentCase={contentCase}
             reveal={reveal}
             contentNumber={contentNumber}
+            indicatorSettings={indicatorSettings}
           />
         </div>
       )}
@@ -218,12 +233,42 @@ export default function ContentStudioPage() {
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
   const [downloaded, setDownloaded] = useState(false);
+  const [indicatorToggles, setIndicatorToggles] =
+    useState<ContentStudioIndicatorToggles>({
+      ...DEFAULT_CONTENT_STUDIO_INDICATORS,
+    });
   const initiallyLoaded = useRef(false);
   const captureFrameRef = useRef<HTMLDivElement | null>(null);
   const caseNumbersRef = useRef(new Map<string, number>());
   const nextContentNumberRef = useRef(1);
 
-  const applyCase = useCallback((nextCase: BlindContentCase) => {
+  const indicatorSettings = useMemo(
+    (): IndicatorSettings => {
+      const periods = new Set(selectedContentStudioMaPeriods(indicatorToggles));
+      return {
+        ...DEFAULT_INDICATORS,
+        volume: { enabled: indicatorToggles.volume },
+        ma: {
+          ...DEFAULT_INDICATORS.ma,
+          enabled: periods.size > 0,
+          lines: DEFAULT_INDICATORS.ma.lines
+            .filter((line) => periods.has(line.period))
+            .map((line) => ({ ...line })),
+        },
+        bollinger: { ...DEFAULT_INDICATORS.bollinger },
+        ichimoku: { ...DEFAULT_INDICATORS.ichimoku },
+        volumeProfile: { ...DEFAULT_INDICATORS.volumeProfile },
+        rsi: { ...DEFAULT_INDICATORS.rsi, enabled: indicatorToggles.rsi },
+        macd: { ...DEFAULT_INDICATORS.macd },
+      };
+    },
+    [indicatorToggles],
+  );
+
+  const applyCase = useCallback((
+    nextCase: BlindContentCase,
+    preserveReveal = false,
+  ) => {
     let assignedNumber = caseNumbersRef.current.get(nextCase.caseKey);
     if (assignedNumber == null) {
       assignedNumber = nextContentNumberRef.current;
@@ -233,7 +278,9 @@ export default function ContentStudioPage() {
     setContentNumber(assignedNumber);
     setContentCase(nextCase);
     setCaseKeyInput(nextCase.caseKey);
-    setReveal(null);
+    setReveal((current) => (
+      preserveReveal && current?.caseKey === nextCase.caseKey ? current : null
+    ));
     setError("");
     setDownloaded(false);
   }, []);
@@ -260,13 +307,39 @@ export default function ContentStudioPage() {
     return () => window.removeEventListener("keydown", exit);
   }, [captureMode, setSearchParams]);
 
-  const loadCase = async (caseKey: string, throughIndex?: number) => {
+  const loadCase = async (
+    caseKey: string,
+    throughIndex?: number,
+    preserveReveal = false,
+  ) => {
     const key = caseKey.trim();
     if (!key) return;
     setBusy(true);
-    try { applyCase(await contentStudioApi.loadCase(key, throughIndex)); }
+    try {
+      applyCase(
+        await contentStudioApi.loadCase(key, throughIndex),
+        preserveReveal,
+      );
+    }
     catch { setError(t("admin.studio.failed")); }
     finally { setBusy(false); }
+  };
+
+  const moveBy = (steps: -5 | -1 | 1 | 5) => {
+    if (!contentCase) return;
+    void loadCase(
+      contentCase.caseKey,
+      shiftedVisibleIndex(contentCase, steps),
+      true,
+    );
+  };
+
+  const toggleIndicator = (key: keyof ContentStudioIndicatorToggles) => {
+    setIndicatorToggles((current) => ({
+      ...current,
+      [key]: !current[key],
+    }));
+    setDownloaded(false);
   };
 
   const revealCase = async () => {
@@ -340,6 +413,7 @@ export default function ContentStudioPage() {
           contentCase={contentCase}
           reveal={reveal}
           contentNumber={contentNumber}
+          indicatorSettings={indicatorSettings}
           maxWidth={CONTENT_CAPTURE_WIDTH}
         />
       </main>
@@ -359,17 +433,43 @@ export default function ContentStudioPage() {
         </header>
 
         <section className="mt-6 rounded-xl border border-border/60 bg-card/40 p-4">
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Button onClick={() => void loadRandom()} disabled={busy || exporting}><RefreshCw />{t("admin.studio.random")}</Button>
-            <Button variant="outline" onClick={() => contentCase && void loadCase(contentCase.caseKey, nextVisibleIndex(contentCase, 1))} disabled={busy || exporting || !contentCase || contentCase.atEnd}><SkipForward />{t("admin.studio.nextOne")}</Button>
-            <Button variant="outline" onClick={() => contentCase && void loadCase(contentCase.caseKey, nextVisibleIndex(contentCase, 5))} disabled={busy || exporting || !contentCase || contentCase.atEnd}><SkipForward />{t("admin.studio.nextFive")}</Button>
-            <Button variant="outline" onClick={() => contentCase && void loadCase(contentCase.caseKey)} disabled={busy || exporting || !contentCase}><RotateCcw />{t("admin.studio.reset")}</Button>
+            <Button variant="outline" onClick={() => moveBy(-5)} disabled={busy || exporting || !contentCase || contentCase.visibleThroughIndex <= contentCase.analysisBars - 1}><SkipBack />{t("admin.studio.backFive")}</Button>
+            <Button variant="outline" onClick={() => moveBy(-1)} disabled={busy || exporting || !contentCase || contentCase.visibleThroughIndex <= contentCase.analysisBars - 1}><SkipBack />{t("admin.studio.backOne")}</Button>
+            <Button variant="outline" onClick={() => moveBy(1)} disabled={busy || exporting || !contentCase || contentCase.atEnd}><SkipForward />{t("admin.studio.nextOne")}</Button>
+            <Button variant="outline" onClick={() => moveBy(5)} disabled={busy || exporting || !contentCase || contentCase.atEnd}><SkipForward />{t("admin.studio.nextFive")}</Button>
+            <Button variant="outline" onClick={() => contentCase && void loadCase(contentCase.caseKey, undefined, true)} disabled={busy || exporting || !contentCase}><RotateCcw />{t("admin.studio.reset")}</Button>
             <Button variant="outline" onClick={() => void revealCase()} disabled={busy || exporting || !contentCase}><Eye />{t("admin.studio.reveal")}</Button>
             <Button variant="secondary" onClick={() => setSearchParams({ capture: "1" })} disabled={!contentCase || exporting}><Maximize2 />{t("admin.studio.capture")}</Button>
             <Button onClick={() => void savePng()} disabled={busy || exporting || !contentCase}>
               <Download />
               {t(exporting ? "admin.studio.savingPng" : reveal ? "admin.studio.saveRevealedPng" : "admin.studio.savePng")}
             </Button>
+          </div>
+          <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-border/50 pt-4">
+            <span className="mr-1 text-xs font-semibold text-muted-foreground">
+              {t("admin.studio.indicators")}
+            </span>
+            {([
+              ["sma5", "SMA 5"],
+              ["sma20", "SMA 20"],
+              ["sma60", "SMA 60"],
+              ["volume", t("admin.studio.volume")],
+              ["rsi", "RSI"],
+            ] as Array<[keyof ContentStudioIndicatorToggles, string]>).map(([key, label]) => (
+              <Button
+                key={key}
+                type="button"
+                size="sm"
+                variant={indicatorToggles[key] ? "secondary" : "outline"}
+                aria-pressed={indicatorToggles[key]}
+                onClick={() => toggleIndicator(key)}
+                disabled={busy || exporting}
+              >
+                {label}
+              </Button>
+            ))}
           </div>
           <div className="mt-4 flex flex-col gap-2 sm:flex-row">
             <Input aria-label={t("admin.studio.caseKey")} value={caseKeyInput} onChange={(event) => setCaseKeyInput(event.target.value)} placeholder={t("admin.studio.caseKeyPlaceholder")} className="font-mono text-xs" />
@@ -399,6 +499,7 @@ export default function ContentStudioPage() {
             contentCase={contentCase}
             reveal={reveal}
             contentNumber={contentNumber}
+            indicatorSettings={indicatorSettings}
           />
         </section>
       </div>

@@ -3,7 +3,10 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import type { BlindContentCase } from "../src/api/contentStudioApi.ts";
 import {
-  nextVisibleIndex,
+  DEFAULT_CONTENT_STUDIO_INDICATORS,
+  decisionPointIndex,
+  selectedContentStudioMaPeriods,
+  shiftedVisibleIndex,
   toBlindChartCandles,
 } from "../src/lib/admin/contentStudio.ts";
 import {
@@ -39,10 +42,71 @@ test("blind content candles use stable synthetic time without a real date field"
   assert.equal("date" in candles[0], false);
 });
 
-test("NEXT moves by exactly one or five candles and clamps at the case end", () => {
-  assert.equal(nextVisibleIndex(contentCase, 1), 2);
-  assert.equal(nextVisibleIndex(contentCase, 5), 6);
-  assert.equal(nextVisibleIndex({ ...contentCase, visibleThroughIndex: 5 }, 5), 6);
+test("BACK and NEXT clamp navigation to the initial and final case indices", () => {
+  assert.equal(shiftedVisibleIndex(contentCase, -1), 1);
+  assert.equal(shiftedVisibleIndex(contentCase, -5), 1);
+  assert.equal(shiftedVisibleIndex(contentCase, 1), 2);
+  assert.equal(shiftedVisibleIndex(contentCase, 5), 6);
+  assert.equal(shiftedVisibleIndex({ ...contentCase, visibleThroughIndex: 5 }, 5), 6);
+});
+
+test("the production 80 plus 40 case never navigates outside indices 79 through 119", () => {
+  const productionCase = {
+    ...contentCase,
+    analysisBars: 80,
+    futureBars: 40,
+    visibleThroughIndex: 79,
+  };
+
+  assert.equal(shiftedVisibleIndex(productionCase, -5), 79);
+  assert.equal(shiftedVisibleIndex(productionCase, 5), 84);
+  assert.equal(
+    shiftedVisibleIndex({ ...productionCase, visibleThroughIndex: 119 }, 5),
+    119,
+  );
+});
+
+test("the decision point stays at the original blind boundary after BACK and NEXT", () => {
+  const productionCase = {
+    ...contentCase,
+    analysisBars: 80,
+    futureBars: 40,
+    visibleThroughIndex: 79,
+  };
+
+  assert.equal(decisionPointIndex(productionCase), 79);
+  assert.equal(
+    decisionPointIndex({ ...productionCase, visibleThroughIndex: 84 }),
+    79,
+  );
+  assert.equal(
+    decisionPointIndex({ ...productionCase, visibleThroughIndex: 119 }),
+    79,
+  );
+});
+
+test("content studio indicators default to SMA 20, SMA 60, and volume only", () => {
+  assert.deepEqual(DEFAULT_CONTENT_STUDIO_INDICATORS, {
+    sma5: false,
+    sma20: true,
+    sma60: true,
+    volume: true,
+    rsi: false,
+  });
+
+  assert.deepEqual(
+    selectedContentStudioMaPeriods(DEFAULT_CONTENT_STUDIO_INDICATORS),
+    [20, 60],
+  );
+
+  const toggled = {
+    sma5: true,
+    sma20: false,
+    sma60: false,
+    volume: false,
+    rsi: true,
+  };
+  assert.deepEqual(selectedContentStudioMaPeriods(toggled), [5]);
 });
 
 test("admin hidden-date mode masks dates while the default actual formatter remains unchanged", () => {
@@ -117,4 +181,15 @@ test("content studio is protected by the backend-authoritative admin access chec
   assert.match(page, /pixelRatio: 1/);
   assert.match(page, /createContentCaptureFilename\(contentNumber, Boolean\(reveal\)\)/);
   assert.match(page, /chartId=\{contentNumber \* 10_000 \+ \(reveal \? 9_999 : contentCase\?\.visibleThroughIndex \?\? 0\)\}/);
+  assert.match(page, /shiftedVisibleIndex\(contentCase, steps\)/);
+  assert.match(page, /preserveReveal/);
+  assert.match(page, /decisionPointMarker=/);
+  assert.match(page, /candleIndex: decisionPointIndex\(contentCase\)/);
+  assert.match(page, /indicatorSettings=\{indicatorSettings\}/);
+  assert.match(page, /toPng\(frame/);
+  assert.match(page, /if \(reveal\) return toRevealedChartCandles\(reveal\)/);
+
+  const chart = readFileSync(new URL("../src/components/training/chart/CandleChart.tsx", import.meta.url), "utf8");
+  assert.match(chart, /data-decision-point-marker/);
+  assert.match(chart, /decisionPointMarker\?: DecisionPointMarker/);
 });
