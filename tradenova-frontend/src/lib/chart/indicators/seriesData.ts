@@ -89,6 +89,17 @@ export function toMovingAverageData(
   return result;
 }
 
+export function toVisibleMovingAverageData(
+  indicatorCandles: Candle[],
+  visibleCandles: Candle[],
+  period: number,
+  type: "SMA" | "EMA" | "WMA" = "SMA",
+): LineData<UTCTimestamp>[] {
+  const visibleTimes = new Set(visibleCandles.map((candle) => toChartTime(candle.t)));
+  return toMovingAverageData(indicatorCandles, period, type)
+    .filter((point) => visibleTimes.has(point.time));
+}
+
 export function normalizeMaLines(lines: MaLineSetting[]): MaLineSetting[] {
   const map = new Map<number, MaLineSetting>();
 

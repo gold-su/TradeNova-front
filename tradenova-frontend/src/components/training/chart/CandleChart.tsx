@@ -5,6 +5,7 @@ import {
   createSeriesMarkers,
   type IChartApi,
   type ISeriesApi,
+  type UTCTimestamp,
 } from "lightweight-charts";
 import type { Candle, IndicatorSettings } from "@/types/training";
 import { DEFAULT_INDICATORS } from "@/components/training/chart/indicator/indicatorDefaults";
@@ -35,7 +36,7 @@ import {
   levelData,
   normalizeMaLines,
   toCandlestickData,
-  toMovingAverageData,
+  toVisibleMovingAverageData,
   toVolumeData,
 } from "@/lib/chart/indicators/seriesData";
 import { calculateRSI } from "@/lib/chart/indicators/rsi";
@@ -53,6 +54,11 @@ import type {
   PendingDrawing,
   SelectedDrawing,
 } from "./drawing/drawingTypes";
+import {
+  formatCandleAxisDate,
+  formatCandleTooltipDate,
+  type CandleDateDisplayMode,
+} from "@/lib/chart/candleDateDisplay";
 
 export type TradeChartMarker = {
   id: string;
@@ -63,9 +69,15 @@ export type TradeChartMarker = {
   count?: number;
 };
 
+export type DecisionPointMarker = {
+  candleIndex: number;
+  label: string;
+};
+
 type Props = {
   chartId: number;
   candles: Candle[];
+  indicatorCandles?: Candle[];
   height?: number;
   indicatorSettings?: IndicatorSettings;
   indicatorDisplayMode?: IndicatorDisplayMode;
@@ -87,28 +99,14 @@ type Props = {
   drawingEditingEnabled?: boolean;
   drawingRailCollapsed?: boolean;
   onToggleDrawingRail?: () => void;
+  dateDisplayMode?: CandleDateDisplayMode;
+  decisionPointMarker?: DecisionPointMarker;
 };
-
-function formatTooltipDate(timestamp: number, locale: string) {
-  return new Intl.DateTimeFormat(locale, { year: "numeric", month: "2-digit", day: "2-digit", weekday: "short" }).format(new Date(timestamp));
-}
-
-function formatAxisMonth(timestamp: number, locale: string) {
-  const date = new Date(timestamp);
-
-  const yyyy = date.getFullYear();
-  const month = date.getMonth() + 1;
-
-  if (month === 1) {
-    return String(yyyy);
-  }
-
-  return locale === "ko-KR" ? `${month}월` : new Intl.DateTimeFormat(locale, { month: "short" }).format(date);
-}
 
 export default function CandleChart({
   chartId,
   candles,
+  indicatorCandles,
   height = 520,
   indicatorSettings = DEFAULT_INDICATORS,
   indicatorDisplayMode = "FULL",
@@ -130,9 +128,12 @@ export default function CandleChart({
   drawingEditingEnabled = false,
   drawingRailCollapsed = false,
   onToggleDrawingRail,
+  dateDisplayMode = "ACTUAL",
+  decisionPointMarker,
 }: Props) {
   const { language, t } = useI18n();
   const locale = language === "ko" ? "ko-KR" : "en-US";
+  const maSourceCandles = indicatorCandles ?? candles;
   const mainContainerRef = useRef<HTMLDivElement | null>(null);
   const rsiContainerRef = useRef<HTMLDivElement | null>(null);
   const macdContainerRef = useRef<HTMLDivElement | null>(null);
@@ -173,6 +174,7 @@ export default function CandleChart({
   const [drawingChart, setDrawingChart] = useState<IChartApi | null>(null);
   const [drawingCandleSeries, setDrawingCandleSeries] =
     useState<ISeriesApi<"Candlestick"> | null>(null);
+  const [decisionPointX, setDecisionPointX] = useState<number | null>(null);
 
   const showRsi = isIndicatorVisible(indicatorSettings, "rsi", indicatorDisplayMode);
   const showMacd = isIndicatorVisible(indicatorSettings, "macd", indicatorDisplayMode);
@@ -289,7 +291,8 @@ export default function CandleChart({
               ? time * 1000
               : new Date(`${time.year}-${time.month}-${time.day}`).getTime();
 
-          return formatTooltipDate(timestamp, locale);
+          const candle = candleByTimeRef.current.get(Math.floor(timestamp / 1000));
+          return formatCandleTooltipDate(timestamp, locale, dateDisplayMode, candle?.idx);
         },
       },
       grid: {
@@ -315,7 +318,8 @@ export default function CandleChart({
               ? time * 1000
               : new Date(`${time.year}-${time.month}-${time.day}`).getTime();
 
-          return formatAxisMonth(timestamp, locale);
+          const candle = candleByTimeRef.current.get(Math.floor(timestamp / 1000));
+          return formatCandleAxisDate(timestamp, locale, dateDisplayMode, candle?.idx);
         },
       },
       crosshair: {
@@ -612,7 +616,7 @@ export default function CandleChart({
       setTooltip(null);
       setTradeTooltip(null);
     };
-  }, [chartId, height, locale, mainHeight, showRsi, showMacd, subPaneHeight]);
+  }, [chartId, dateDisplayMode, height, locale, mainHeight, showRsi, showMacd, subPaneHeight]);
 
   /**
    * 데이터 업데이트 effect
@@ -678,7 +682,12 @@ export default function CandleChart({
 
     maLines.forEach((line) => {
       mainSeries.maSeriesMap[line.period]?.setData(
-        toMovingAverageData(candles, line.period, indicatorSettings.ma.type),
+        toVisibleMovingAverageData(
+          maSourceCandles,
+          candles,
+          line.period,
+          indicatorSettings.ma.type,
+        ),
       );
     });
 
@@ -814,7 +823,40 @@ export default function CandleChart({
     previousLastCandleTimeRef.current = candles.at(-1)?.t ?? null;
 
     return () => cancelAnimationFrame(animationFrame);
-  }, [chartId, candles, indicatorSettings, maLines, showRsi, showMacd]);
+  }, [chartId, candles, indicatorSettings, maLines, maSourceCandles, showRsi, showMacd]);
+
+  useEffect(() => {
+    const chart = mainChartRef.current;
+    const markerCandle = decisionPointMarker
+      ? candles[decisionPointMarker.candleIndex]
+      : undefined;
+
+    if (!chart || !markerCandle) {
+      setDecisionPointX(null);
+      return;
+    }
+
+    let animationFrame = 0;
+    const updatePosition = () => {
+      cancelAnimationFrame(animationFrame);
+      animationFrame = requestAnimationFrame(() => {
+        if (mainChartRef.current !== chart) return;
+        setDecisionPointX(
+          chart.timeScale().timeToCoordinate(
+            Math.floor(markerCandle.t / 1000) as UTCTimestamp,
+          ),
+        );
+      });
+    };
+
+    updatePosition();
+    chart.timeScale().subscribeVisibleLogicalRangeChange(updatePosition);
+
+    return () => {
+      cancelAnimationFrame(animationFrame);
+      chart.timeScale().unsubscribeVisibleLogicalRangeChange(updatePosition);
+    };
+  }, [candles, decisionPointMarker, chartId, mainHeight]);
 
   useEffect(() => {
     if (!tradeMarkersRef.current) return;
@@ -875,6 +917,17 @@ export default function CandleChart({
 
       <div className="relative w-full" style={{ height: mainHeight }}>
         <div ref={mainContainerRef} className="h-full w-full" />
+        {decisionPointMarker && decisionPointX != null && (
+          <div
+            data-decision-point-marker
+            className="pointer-events-none absolute inset-y-0 z-10 border-l-[3px] border-dashed border-emerald-400"
+            style={{ left: decisionPointX }}
+          >
+            <span className="absolute right-3 top-3 whitespace-nowrap rounded-md border border-emerald-300/60 bg-[#08110d]/95 px-3 py-2 text-[16px] font-bold tracking-[0.08em] text-emerald-200 shadow-lg shadow-black/40">
+              {decisionPointMarker.label}
+            </span>
+          </div>
+        )}
         {showDrawingToolbar && drawingEditingEnabled && (
           <DrawingToolbar
             tool={drawingTool}
@@ -912,7 +965,7 @@ export default function CandleChart({
           className="pointer-events-none absolute z-20 w-[150px] rounded-lg border border-border/50 bg-background/95 px-3 py-2 text-[11px] shadow-xl backdrop-blur"
           style={tooltipStyle}
         >
-          {formatTooltipDate(tooltip.candle.t, locale)}
+          {formatCandleTooltipDate(tooltip.candle.t, locale, dateDisplayMode, tooltip.candle.idx)}
 
           <div className="grid grid-cols-2 gap-x-3 gap-y-0.5 text-muted-foreground">
             <span>{t("training.chart.open")}</span>
