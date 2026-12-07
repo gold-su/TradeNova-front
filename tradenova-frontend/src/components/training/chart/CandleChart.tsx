@@ -36,7 +36,7 @@ import {
   levelData,
   normalizeMaLines,
   toCandlestickData,
-  toMovingAverageData,
+  toVisibleMovingAverageData,
   toVolumeData,
 } from "@/lib/chart/indicators/seriesData";
 import { calculateRSI } from "@/lib/chart/indicators/rsi";
@@ -77,6 +77,7 @@ export type DecisionPointMarker = {
 type Props = {
   chartId: number;
   candles: Candle[];
+  indicatorCandles?: Candle[];
   height?: number;
   indicatorSettings?: IndicatorSettings;
   indicatorDisplayMode?: IndicatorDisplayMode;
@@ -105,6 +106,7 @@ type Props = {
 export default function CandleChart({
   chartId,
   candles,
+  indicatorCandles,
   height = 520,
   indicatorSettings = DEFAULT_INDICATORS,
   indicatorDisplayMode = "FULL",
@@ -131,6 +133,7 @@ export default function CandleChart({
 }: Props) {
   const { language, t } = useI18n();
   const locale = language === "ko" ? "ko-KR" : "en-US";
+  const maSourceCandles = indicatorCandles ?? candles;
   const mainContainerRef = useRef<HTMLDivElement | null>(null);
   const rsiContainerRef = useRef<HTMLDivElement | null>(null);
   const macdContainerRef = useRef<HTMLDivElement | null>(null);
@@ -679,7 +682,12 @@ export default function CandleChart({
 
     maLines.forEach((line) => {
       mainSeries.maSeriesMap[line.period]?.setData(
-        toMovingAverageData(candles, line.period, indicatorSettings.ma.type),
+        toVisibleMovingAverageData(
+          maSourceCandles,
+          candles,
+          line.period,
+          indicatorSettings.ma.type,
+        ),
       );
     });
 
@@ -815,7 +823,7 @@ export default function CandleChart({
     previousLastCandleTimeRef.current = candles.at(-1)?.t ?? null;
 
     return () => cancelAnimationFrame(animationFrame);
-  }, [chartId, candles, indicatorSettings, maLines, showRsi, showMacd]);
+  }, [chartId, candles, indicatorSettings, maLines, maSourceCandles, showRsi, showMacd]);
 
   useEffect(() => {
     const chart = mainChartRef.current;
@@ -912,10 +920,10 @@ export default function CandleChart({
         {decisionPointMarker && decisionPointX != null && (
           <div
             data-decision-point-marker
-            className="pointer-events-none absolute inset-y-0 z-10 border-l border-dashed border-emerald-300/70"
+            className="pointer-events-none absolute inset-y-0 z-10 border-l-[3px] border-dashed border-emerald-400"
             style={{ left: decisionPointX }}
           >
-            <span className="absolute right-2 top-3 whitespace-nowrap rounded-md border border-emerald-300/30 bg-[#0a120f]/90 px-2 py-1 text-[10px] font-semibold tracking-[0.08em] text-emerald-200 shadow-sm">
+            <span className="absolute right-3 top-3 whitespace-nowrap rounded-md border border-emerald-300/60 bg-[#08110d]/95 px-3 py-2 text-[16px] font-bold tracking-[0.08em] text-emerald-200 shadow-lg shadow-black/40">
               {decisionPointMarker.label}
             </span>
           </div>

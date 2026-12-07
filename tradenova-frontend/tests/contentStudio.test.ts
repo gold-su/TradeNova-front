@@ -8,6 +8,7 @@ import {
   selectedContentStudioMaPeriods,
   shiftedVisibleIndex,
   toBlindChartCandles,
+  toBlindIndicatorCandles,
 } from "../src/lib/admin/contentStudio.ts";
 import {
   CONTENT_CAPTURE_HEIGHT,
@@ -21,6 +22,7 @@ import {
   formatCandleAxisDate,
   formatCandleTooltipDate,
 } from "../src/lib/chart/candleDateDisplay.ts";
+import { toVisibleMovingAverageData } from "../src/lib/chart/indicators/seriesData.ts";
 
 const contentCase: BlindContentCase = {
   caseKey: "opaque-case",
@@ -109,6 +111,37 @@ test("content studio indicators default to SMA 20, SMA 60, and volume only", () 
   assert.deepEqual(selectedContentStudioMaPeriods(toggled), [5]);
 });
 
+test("indicator warm-up computes SMA 20 and SMA 60 from the first visible candle", () => {
+  const indicatorWarmupCandles = Array.from({ length: 120 }, (_, index) => {
+    const close = index + 1;
+    return { idx: index - 120, o: close, h: close, l: close, c: close, v: 100 };
+  });
+  const visibleCandles = Array.from({ length: 3 }, (_, index) => {
+    const close = 121 + index;
+    return { idx: index, o: close, h: close, l: close, c: close, v: 100 };
+  });
+  const warmedCase: BlindContentCase = {
+    ...contentCase,
+    analysisBars: 3,
+    visibleThroughIndex: 2,
+    indicatorWarmupCandles,
+    candles: visibleCandles,
+  };
+
+  const visible = toBlindChartCandles(warmedCase);
+  const indicatorSource = toBlindIndicatorCandles(warmedCase);
+  const sma20 = toVisibleMovingAverageData(indicatorSource, visible, 20);
+  const sma60 = toVisibleMovingAverageData(indicatorSource, visible, 60);
+
+  assert.equal(sma20.length, visible.length);
+  assert.equal(sma60.length, visible.length);
+  assert.equal(sma20[0].time, Math.floor(visible[0].t / 1000));
+  assert.equal(sma60[0].time, Math.floor(visible[0].t / 1000));
+  assert.equal(sma20[0].value, 111.5);
+  assert.equal(sma60[0].value, 91.5);
+  assert.equal(warmedCase.candles.length, 3);
+});
+
 test("admin hidden-date mode masks dates while the default actual formatter remains unchanged", () => {
   const timestamp = Date.UTC(2024, 0, 3);
   assert.equal(formatCandleTooltipDate(timestamp, "en-US", "HIDDEN", 4), "#5");
@@ -185,6 +218,7 @@ test("content studio is protected by the backend-authoritative admin access chec
   assert.match(page, /preserveReveal/);
   assert.match(page, /decisionPointMarker=/);
   assert.match(page, /candleIndex: decisionPointIndex\(contentCase\)/);
+  assert.match(page, /indicatorCandles=\{indicatorCandles\}/);
   assert.match(page, /indicatorSettings=\{indicatorSettings\}/);
   assert.match(page, /toPng\(frame/);
   assert.match(page, /if \(reveal\) return toRevealedChartCandles\(reveal\)/);
@@ -192,4 +226,6 @@ test("content studio is protected by the backend-authoritative admin access chec
   const chart = readFileSync(new URL("../src/components/training/chart/CandleChart.tsx", import.meta.url), "utf8");
   assert.match(chart, /data-decision-point-marker/);
   assert.match(chart, /decisionPointMarker\?: DecisionPointMarker/);
+  assert.match(chart, /border-l-\[3px\]/);
+  assert.match(chart, /text-\[16px\]/);
 });

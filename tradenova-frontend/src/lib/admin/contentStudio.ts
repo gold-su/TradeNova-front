@@ -11,11 +11,29 @@ export function toBlindChartCandles(contentCase: BlindContentCase): Candle[] {
   }));
 }
 
+export function toBlindIndicatorCandles(contentCase: BlindContentCase): Candle[] {
+  return [...(contentCase.indicatorWarmupCandles ?? []), ...contentCase.candles].map(
+    (candle) => ({
+      ...candle,
+      t: SYNTHETIC_START + candle.idx * DAY_MS,
+    }),
+  );
+}
+
 export function toRevealedChartCandles(contentCase: RevealedContentCase): Candle[] {
   return contentCase.candles.map((candle) => ({
     ...candle,
     t: new Date(`${candle.date}T00:00:00Z`).getTime(),
   }));
+}
+
+export function toRevealedIndicatorCandles(contentCase: RevealedContentCase): Candle[] {
+  return [...(contentCase.indicatorWarmupCandles ?? []), ...contentCase.candles].map(
+    (candle) => ({
+      ...candle,
+      t: new Date(`${candle.date}T00:00:00Z`).getTime(),
+    }),
+  );
 }
 
 export function shiftedVisibleIndex(contentCase: BlindContentCase, steps: -5 | -1 | 1 | 5) {

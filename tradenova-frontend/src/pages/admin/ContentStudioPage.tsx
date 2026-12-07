@@ -45,7 +45,9 @@ import {
   selectedContentStudioMaPeriods,
   shiftedVisibleIndex,
   toBlindChartCandles,
+  toBlindIndicatorCandles,
   toRevealedChartCandles,
+  toRevealedIndicatorCandles,
   type ContentStudioIndicatorToggles,
 } from "@/lib/admin/contentStudio";
 import type { IndicatorSettings } from "@/types/training";
@@ -65,6 +67,10 @@ const CaptureFrame = forwardRef<HTMLDivElement, CaptureFrameProps>(function Capt
   const candles = useMemo(() => {
     if (reveal) return toRevealedChartCandles(reveal);
     return contentCase ? toBlindChartCandles(contentCase) : [];
+  }, [contentCase, reveal]);
+  const indicatorCandles = useMemo(() => {
+    if (reveal) return toRevealedIndicatorCandles(reveal);
+    return contentCase ? toBlindIndicatorCandles(contentCase) : [];
   }, [contentCase, reveal]);
   const total = contentCase ? contentCase.analysisBars + contentCase.futureBars : 0;
   const contentLabel = String(Math.max(1, contentNumber)).padStart(3, "0");
@@ -108,6 +114,7 @@ const CaptureFrame = forwardRef<HTMLDivElement, CaptureFrameProps>(function Capt
             <CandleChart
               chartId={contentNumber * 10_000 + (reveal ? 9_999 : contentCase?.visibleThroughIndex ?? 0)}
               candles={candles}
+              indicatorCandles={indicatorCandles}
               height={650}
               dateDisplayMode={reveal ? "ACTUAL" : "HIDDEN"}
               indicatorSettings={indicatorSettings}
@@ -253,7 +260,7 @@ export default function ContentStudioPage() {
           enabled: periods.size > 0,
           lines: DEFAULT_INDICATORS.ma.lines
             .filter((line) => periods.has(line.period))
-            .map((line) => ({ ...line })),
+            .map((line) => ({ ...line, width: 2 as const })),
         },
         bollinger: { ...DEFAULT_INDICATORS.bollinger },
         ichimoku: { ...DEFAULT_INDICATORS.ichimoku },
@@ -403,6 +410,11 @@ export default function ContentStudioPage() {
     () => inspectContentCandleQuality(reveal?.candles ?? contentCase?.candles ?? []),
     [contentCase, reveal],
   );
+  const indicatorWarmupCount = (
+    reveal?.indicatorWarmupCandles
+    ?? contentCase?.indicatorWarmupCandles
+    ?? []
+  ).length;
 
   if (captureMode) {
     return (
@@ -484,6 +496,12 @@ export default function ContentStudioPage() {
               {t(quality.invalidOhlc ? "admin.studio.invalidOhlc" : "admin.studio.possibleAdjustment", {
                 ratio: quality.maxCloseJumpRatio.toFixed(2),
               })}
+            </p>
+          )}
+          {contentCase && indicatorWarmupCount < 120 && (
+            <p className="mt-3 flex items-start gap-2 text-sm text-amber-300" role="status">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+              {t("admin.studio.insufficientWarmup", { count: indicatorWarmupCount })}
             </p>
           )}
           {error && <p className="mt-3 text-sm text-destructive" role="alert">{error}</p>}

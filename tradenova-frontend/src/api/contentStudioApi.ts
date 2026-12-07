@@ -16,6 +16,7 @@ export type BlindContentCase = {
   visibleThroughIndex: number;
   remainingBars: number;
   atEnd: boolean;
+  indicatorWarmupCandles?: BlindContentCandle[];
   candles: BlindContentCandle[];
 };
 
@@ -33,6 +34,7 @@ export type RevealedContentCase = {
   endDate: string;
   analysisBars: number;
   futureBars: number;
+  indicatorWarmupCandles?: RevealedContentCandle[];
   candles: RevealedContentCandle[];
 };
 
