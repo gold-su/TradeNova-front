@@ -219,6 +219,15 @@ test("content studio is protected by the backend-authoritative admin access chec
   assert.match(page, /decisionPointMarker=/);
   assert.match(page, /candleIndex: decisionPointIndex\(contentCase\)/);
   assert.match(page, /indicatorCandles=\{indicatorCandles\}/);
+  assert.match(page, /contentStudioApi\.getMetadata/);
+  assert.match(page, /contentCase\.visibleThroughIndex/);
+  assert.match(page, /data-admin-case-info/);
+  assert.match(page, /copyMetadataValue/);
+  const captureFrameSource = page.slice(
+    page.indexOf("const CaptureFrame"),
+    page.indexOf("function CapturePreview"),
+  );
+  assert.doesNotMatch(captureFrameSource, /data-admin-case-info/);
   assert.match(page, /indicatorSettings=\{indicatorSettings\}/);
   assert.match(page, /toPng\(frame/);
   assert.match(page, /if \(reveal\) return toRevealedChartCandles\(reveal\)/);

@@ -38,6 +38,16 @@ export type RevealedContentCase = {
   candles: RevealedContentCandle[];
 };
 
+export type ContentCaseMetadata = {
+  caseKey: string;
+  name: string;
+  ticker: string;
+  market: string;
+  decisionDate: string;
+  currentDate: string;
+  endDate: string;
+};
+
 export const contentStudioApi = {
   getAccess: async () => {
     const response = await http.get<{ allowed: boolean }>("/api/admin/content-studio/access");
@@ -50,6 +60,13 @@ export const contentStudioApi = {
   loadCase: async (caseKey: string, throughIndex?: number) => {
     const response = await http.get<BlindContentCase>(
       `/api/admin/content-studio/cases/${encodeURIComponent(caseKey)}`,
+      { params: throughIndex == null ? undefined : { throughIndex } },
+    );
+    return response.data;
+  },
+  getMetadata: async (caseKey: string, throughIndex?: number) => {
+    const response = await http.get<ContentCaseMetadata>(
+      `/api/admin/content-studio/cases/${encodeURIComponent(caseKey)}/metadata`,
       { params: throughIndex == null ? undefined : { throughIndex } },
     );
     return response.data;

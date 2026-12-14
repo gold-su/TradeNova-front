@@ -8,6 +8,7 @@ import {
 } from "react";
 import {
   AlertTriangle,
+  Check,
   Copy,
   Download,
   Eye,
@@ -22,6 +23,7 @@ import { useSearchParams } from "react-router-dom";
 import {
   contentStudioApi,
   type BlindContentCase,
+  type ContentCaseMetadata,
   type RevealedContentCase,
 } from "@/api/contentStudioApi";
 import { BrandWordmark } from "@/components/brand/BrandWordmark";
@@ -227,12 +229,51 @@ function CapturePreview({
   );
 }
 
+function CopyableCaseInfo({
+  label,
+  value,
+  copied,
+  copyLabel,
+  onCopy,
+}: {
+  label: string;
+  value: string;
+  copied: boolean;
+  copyLabel: string;
+  onCopy: () => void;
+}) {
+  return (
+    <div className="min-w-0 rounded-lg border border-border/50 bg-background/40 px-3 py-3">
+      <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
+      <dd className="mt-1 flex min-w-0 items-center justify-between gap-2">
+        <span className="min-w-0 select-text break-all text-sm font-medium text-foreground">{value}</span>
+        <Button
+          type="button"
+          size="icon"
+          variant="ghost"
+          className="h-8 w-8 shrink-0"
+          aria-label={`${copyLabel}: ${label}`}
+          title={copyLabel}
+          onClick={onCopy}
+        >
+          {copied ? <Check className="h-4 w-4 text-emerald-400" /> : <Copy className="h-4 w-4" />}
+          <span className="sr-only">{copied ? "✓" : copyLabel}</span>
+        </Button>
+      </dd>
+    </div>
+  );
+}
+
 export default function ContentStudioPage() {
   const { t } = useI18n();
   const [searchParams, setSearchParams] = useSearchParams();
   const captureMode = searchParams.get("capture") === "1";
   const [contentCase, setContentCase] = useState<BlindContentCase | null>(null);
   const [reveal, setReveal] = useState<RevealedContentCase | null>(null);
+  const [metadata, setMetadata] = useState<ContentCaseMetadata | null>(null);
+  const [metadataLoading, setMetadataLoading] = useState(false);
+  const [metadataFailed, setMetadataFailed] = useState(false);
+  const [copiedMetadataField, setCopiedMetadataField] = useState("");
   const [caseKeyInput, setCaseKeyInput] = useState("");
   const [contentNumber, setContentNumber] = useState(1);
   const [busy, setBusy] = useState(false);
@@ -284,6 +325,9 @@ export default function ContentStudioPage() {
     }
     setContentNumber(assignedNumber);
     setContentCase(nextCase);
+    setMetadata(null);
+    setMetadataFailed(false);
+    setCopiedMetadataField("");
     setCaseKeyInput(nextCase.caseKey);
     setReveal((current) => (
       preserveReveal && current?.caseKey === nextCase.caseKey ? current : null
@@ -304,6 +348,33 @@ export default function ContentStudioPage() {
     initiallyLoaded.current = true;
     void loadRandom();
   }, [loadRandom]);
+
+  useEffect(() => {
+    if (!contentCase) {
+      setMetadata(null);
+      setMetadataFailed(false);
+      return;
+    }
+
+    let active = true;
+    setMetadata(null);
+    setMetadataLoading(true);
+    setMetadataFailed(false);
+    void contentStudioApi.getMetadata(
+      contentCase.caseKey,
+      contentCase.visibleThroughIndex,
+    ).then((nextMetadata) => {
+      if (active) setMetadata(nextMetadata);
+    }).catch(() => {
+      if (active) setMetadataFailed(true);
+    }).finally(() => {
+      if (active) setMetadataLoading(false);
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [contentCase]);
 
   useEffect(() => {
     if (!captureMode) return;
@@ -369,6 +440,16 @@ export default function ContentStudioPage() {
       await navigator.clipboard.writeText(contentCase.caseKey);
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1500);
+    } catch {
+      setError(t("admin.studio.failed"));
+    }
+  };
+
+  const copyMetadataValue = async (field: string, value: string) => {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopiedMetadataField(field);
+      window.setTimeout(() => setCopiedMetadataField(""), 1500);
     } catch {
       setError(t("admin.studio.failed"));
     }
@@ -519,6 +600,52 @@ export default function ContentStudioPage() {
             contentNumber={contentNumber}
             indicatorSettings={indicatorSettings}
           />
+        </section>
+
+        <section
+          data-admin-case-info
+          className="mx-auto mt-6 max-w-3xl rounded-xl border border-border/60 bg-card/40 p-4"
+          aria-labelledby="admin-case-info-title"
+        >
+          <div>
+            <h2 id="admin-case-info-title" className="text-base font-semibold">
+              {t("admin.studio.caseInfoTitle")}
+            </h2>
+            <p className="mt-1 text-xs text-muted-foreground">
+              {t("admin.studio.caseInfoDescription")}
+            </p>
+          </div>
+          {metadataLoading && (
+            <p className="mt-4 text-sm text-muted-foreground" role="status">
+              {t("admin.studio.caseInfoLoading")}
+            </p>
+          )}
+          {metadataFailed && (
+            <p className="mt-4 text-sm text-destructive" role="alert">
+              {t("admin.studio.caseInfoFailed")}
+            </p>
+          )}
+          {metadata && (
+            <dl className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {([
+                ["name", t("admin.studio.companyName"), metadata.name],
+                ["ticker", t("admin.studio.ticker"), metadata.ticker],
+                ["market", t("admin.studio.market"), metadata.market],
+                ["decisionDate", t("admin.studio.decisionDate"), metadata.decisionDate],
+                ["currentDate", t("admin.studio.currentDate"), metadata.currentDate],
+                ["endDate", t("admin.studio.endDate"), metadata.endDate],
+              ] as const).map(([field, label, value]) => (
+                <CopyableCaseInfo
+                  key={field}
+                  label={label}
+                  value={value}
+                  copied={copiedMetadataField === field}
+                  copyLabel={t(copiedMetadataField === field ? "admin.studio.copied" : "admin.studio.copy")}
+                  onCopy={() => void copyMetadataValue(field, value)}
+                />
+              ))}
+            </dl>
+          )}
         </section>
       </div>
     </main>
