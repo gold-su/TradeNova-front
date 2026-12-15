@@ -42,6 +42,7 @@ import {
   previewScaleForWidth,
 } from "@/lib/admin/contentCapture";
 import {
+  calculateContentOutcomeMetrics,
   DEFAULT_CONTENT_STUDIO_INDICATORS,
   decisionPointIndex,
   selectedContentStudioMaPeriods,
@@ -74,7 +75,6 @@ const CaptureFrame = forwardRef<HTMLDivElement, CaptureFrameProps>(function Capt
     if (reveal) return toRevealedIndicatorCandles(reveal);
     return contentCase ? toBlindIndicatorCandles(contentCase) : [];
   }, [contentCase, reveal]);
-  const total = contentCase ? contentCase.analysisBars + contentCase.futureBars : 0;
   const contentLabel = String(Math.max(1, contentNumber)).padStart(3, "0");
 
   return (
@@ -84,94 +84,38 @@ const CaptureFrame = forwardRef<HTMLDivElement, CaptureFrameProps>(function Capt
       className="relative overflow-hidden bg-[#090d0c] text-white"
       style={{ width: CONTENT_CAPTURE_WIDTH, height: CONTENT_CAPTURE_HEIGHT }}
     >
-      <div className="flex h-full flex-col px-12 py-11">
-        <header className="flex items-start justify-between gap-10">
-          <div className="min-w-0">
-            <BrandWordmark className="gap-3 text-[32px] [&>img]:h-12 [&>img]:w-12" />
-            <p className="mt-6 text-[15px] font-semibold uppercase tracking-[0.22em] text-emerald-300">
+      <div className="flex h-full flex-col px-7 py-7">
+        <header className="flex h-12 shrink-0 items-center justify-between gap-6">
+          <BrandWordmark className="gap-2 text-[24px] [&>img]:h-9 [&>img]:w-9" />
+          <div className="flex items-center gap-4 text-right">
+            <span className="text-[13px] font-semibold uppercase tracking-[0.16em] text-emerald-300">
               {t(reveal ? "admin.studio.revealed" : "admin.studio.blind")}
-            </p>
-            <h1 className="mt-3 text-[40px] font-semibold leading-tight tracking-tight text-white">
-              {t("admin.studio.chartTitle")}
-            </h1>
-            <p className="mt-3 max-w-[720px] text-[21px] leading-[1.55] text-zinc-400">
-              {t("admin.studio.chartSubtitle")}
-            </p>
-          </div>
-          <div className="shrink-0 text-right">
-            <p className="text-[14px] font-semibold uppercase tracking-[0.16em] text-zinc-500">
-              {t("admin.studio.contentNumber")}
-            </p>
-            <p className="mt-1 text-[28px] font-semibold tabular-nums text-zinc-100">#{contentLabel}</p>
-            {contentCase && (
-              <p className="mt-4 rounded-full border border-white/10 bg-white/[0.03] px-4 py-2 text-[14px] tabular-nums text-zinc-300">
-                {t("admin.studio.progress", { visible: contentCase.candles.length, total })}
-              </p>
-            )}
+            </span>
+            <span className="text-[20px] font-semibold tabular-nums text-zinc-200">#{contentLabel}</span>
           </div>
         </header>
 
-        <div className="mt-7 overflow-hidden rounded-2xl border border-white/10 bg-[#0d1311]">
+        <div className="mt-5 overflow-hidden rounded-2xl border border-white/10 bg-[#0d1311]">
           {candles.length > 0 ? (
             <CandleChart
               chartId={contentNumber * 10_000 + (reveal ? 9_999 : contentCase?.visibleThroughIndex ?? 0)}
               candles={candles}
               indicatorCandles={indicatorCandles}
-              height={650}
+              height={1190}
               dateDisplayMode={reveal ? "ACTUAL" : "HIDDEN"}
               indicatorSettings={indicatorSettings}
               decisionPointMarker={contentCase ? {
                 candleIndex: decisionPointIndex(contentCase),
                 label: t("admin.studio.decisionPoint"),
+                plotBottomInset: 32,
               } : undefined}
             />
           ) : (
-            <div className="grid h-[650px] place-items-center px-12 text-center text-xl text-zinc-500">
+            <div className="grid h-[1190px] place-items-center px-12 text-center text-xl text-zinc-500">
               {t("admin.studio.empty")}
             </div>
           )}
         </div>
-
-        <section className="mt-7 rounded-2xl border border-white/10 bg-white/[0.025] px-7 py-6">
-          <div className="flex items-end justify-between gap-8">
-            <div className="min-w-0">
-              <p className="text-[14px] font-semibold uppercase tracking-[0.18em] text-zinc-500">
-                {reveal ? `${reveal.market} · ${reveal.ticker}` : t("admin.studio.identityHidden")}
-              </p>
-              <h2 className="mt-2 text-[30px] font-semibold leading-tight text-zinc-100">
-                {reveal ? reveal.name : t("admin.studio.captureQuestion")}
-              </h2>
-              <p className="mt-2 text-[17px] leading-relaxed text-zinc-400">
-                {reveal
-                  ? t("admin.studio.actualRange", { start: reveal.startDate, end: reveal.endDate })
-                  : contentCase?.atEnd
-                    ? t("admin.studio.end")
-                    : t("admin.studio.remaining", { count: contentCase?.remainingBars ?? 0 })}
-              </p>
-            </div>
-            {!reveal && (
-              <div className="flex shrink-0 gap-3" aria-label={t("admin.studio.captureQuestion")}>
-                {["BUY", "SELL", "HOLD"].map((action) => (
-                  <span
-                    key={action}
-                    className="min-w-24 rounded-xl border border-white/15 bg-white/[0.025] px-5 py-3 text-center text-[18px] font-semibold tracking-[0.08em] text-zinc-200"
-                  >
-                    {action}
-                  </span>
-                ))}
-              </div>
-            )}
-          </div>
-        </section>
-
-        <footer className="mt-auto flex items-end justify-between gap-8 pt-6">
-          <p className="max-w-[760px] text-[13px] leading-relaxed text-zinc-600">
-            {t("admin.studio.licensing")}
-          </p>
-          <p className="shrink-0 text-[13px] font-medium tracking-[0.08em] text-emerald-400/70">
-            DECIREPS.COM
-          </p>
-        </footer>
       </div>
     </div>
   );
@@ -264,8 +208,20 @@ function CopyableCaseInfo({
   );
 }
 
+function formatMetricNumber(value: number, language: "en" | "ko", currency: string) {
+  return new Intl.NumberFormat(language === "ko" ? "ko-KR" : "en-US", {
+    maximumFractionDigits: 2,
+  }).format(value) + " " + currency;
+}
+
+function formatPercent(value: number, signed = false) {
+  const normalized = Math.abs(value) < 0.005 ? 0 : value;
+  const prefix = signed && normalized > 0 ? "+" : "";
+  return prefix + normalized.toFixed(2) + "%";
+}
+
 export default function ContentStudioPage() {
-  const { t } = useI18n();
+  const { language, t } = useI18n();
   const [searchParams, setSearchParams] = useSearchParams();
   const captureMode = searchParams.get("capture") === "1";
   const [contentCase, setContentCase] = useState<BlindContentCase | null>(null);
@@ -496,6 +452,10 @@ export default function ContentStudioPage() {
     ?? contentCase?.indicatorWarmupCandles
     ?? []
   ).length;
+  const outcomeMetrics = useMemo(
+    () => (reveal ? calculateContentOutcomeMetrics(reveal) : null),
+    [reveal],
+  );
 
   if (captureMode) {
     return (
@@ -645,6 +605,68 @@ export default function ContentStudioPage() {
                 />
               ))}
             </dl>
+          )}
+          {reveal && (
+            <div className="mt-6 border-t border-border/50 pt-5">
+              <h3 className="text-sm font-semibold">{t("admin.studio.outcomeMetricsTitle")}</h3>
+              <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                {t("admin.studio.outcomeMetricsDescription")}
+              </p>
+              {outcomeMetrics ? (
+                <dl className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  {([
+                    [
+                      "closeChangePercent",
+                      t("admin.studio.closeChangePercent"),
+                      formatPercent(outcomeMetrics.closeChangePercent, true),
+                    ],
+                    [
+                      "declineFromDecisionPercent",
+                      t("admin.studio.declineFromDecisionPercent"),
+                      formatPercent(outcomeMetrics.declineFromDecisionPercent),
+                    ],
+                    [
+                      "decisionClose",
+                      t("admin.studio.decisionClose"),
+                      formatMetricNumber(outcomeMetrics.decisionClose, language, reveal.currency),
+                    ],
+                    [
+                      "resultClose",
+                      t("admin.studio.resultClose"),
+                      formatMetricNumber(outcomeMetrics.resultClose, language, reveal.currency),
+                    ],
+                    [
+                      "tradingDays",
+                      t("admin.studio.tradingDays"),
+                      t("admin.studio.tradingDaysValue", { count: outcomeMetrics.tradingDays }),
+                    ],
+                    [
+                      "lowestLow",
+                      t("admin.studio.lowestLow"),
+                      formatMetricNumber(outcomeMetrics.lowestLow, language, reveal.currency),
+                    ],
+                    [
+                      "lowestLowDate",
+                      t("admin.studio.lowestLowDate"),
+                      outcomeMetrics.lowestLowDate,
+                    ],
+                  ] as const).map(([field, label, value]) => (
+                    <CopyableCaseInfo
+                      key={field}
+                      label={label}
+                      value={value}
+                      copied={copiedMetadataField === field}
+                      copyLabel={t(copiedMetadataField === field ? "admin.studio.copied" : "admin.studio.copy")}
+                      onCopy={() => void copyMetadataValue(field, value)}
+                    />
+                  ))}
+                </dl>
+              ) : (
+                <p className="mt-4 text-sm text-amber-300" role="status">
+                  {t("admin.studio.outcomeMetricsUnavailable")}
+                </p>
+              )}
+            </div>
           )}
         </section>
       </div>

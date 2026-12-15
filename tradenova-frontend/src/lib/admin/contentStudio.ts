@@ -49,6 +49,75 @@ export function decisionPointIndex(contentCase: BlindContentCase): number {
   return contentCase.analysisBars - 1;
 }
 
+export type ContentOutcomeMetrics = {
+  decisionClose: number;
+  resultClose: number;
+  tradingDays: number;
+  closeChangePercent: number;
+  lowestLow: number;
+  lowestLowDate: string;
+  declineFromDecisionPercent: number;
+};
+
+function hasValidOhlc(candle: RevealedContentCase["candles"][number]): boolean {
+  const { o, h, l, c } = candle;
+  return [o, h, l, c].every((value) => Number.isFinite(value) && value > 0)
+    && l <= h
+    && o >= l
+    && o <= h
+    && c >= l
+    && c <= h;
+}
+
+export function calculateContentOutcomeMetrics(
+  contentCase: RevealedContentCase,
+): ContentOutcomeMetrics | null {
+  const decisionIndex = contentCase.analysisBars - 1;
+  const expectedEndIndex = decisionIndex + contentCase.futureBars;
+  const decisionCandle = contentCase.candles[decisionIndex];
+  const resultCandles = contentCase.candles.slice(
+    decisionIndex + 1,
+    expectedEndIndex + 1,
+  );
+
+  if (
+    decisionIndex < 0
+    || contentCase.futureBars <= 0
+    || !decisionCandle
+    || !hasValidOhlc(decisionCandle)
+    || resultCandles.length !== contentCase.futureBars
+    || resultCandles.some((candle) => !hasValidOhlc(candle) || !candle.date)
+  ) {
+    return null;
+  }
+
+  const resultCandle = resultCandles.at(-1);
+  if (!resultCandle) return null;
+
+  const lowestCandle = resultCandles.reduce((lowest, candle) => (
+    candle.l < lowest.l ? candle : lowest
+  ));
+  const closeChangePercent = (resultCandle.c / decisionCandle.c - 1) * 100;
+  const declineFromDecisionPercent = Math.min(
+    0,
+    (lowestCandle.l / decisionCandle.c - 1) * 100,
+  );
+
+  if (!Number.isFinite(closeChangePercent) || !Number.isFinite(declineFromDecisionPercent)) {
+    return null;
+  }
+
+  return {
+    decisionClose: decisionCandle.c,
+    resultClose: resultCandle.c,
+    tradingDays: resultCandles.length,
+    closeChangePercent,
+    lowestLow: lowestCandle.l,
+    lowestLowDate: lowestCandle.date,
+    declineFromDecisionPercent,
+  };
+}
+
 export type ContentStudioIndicatorToggles = {
   sma5: boolean;
   sma20: boolean;

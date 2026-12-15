@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import type { BlindContentCase } from "../src/api/contentStudioApi.ts";
+import type { BlindContentCase, RevealedContentCase } from "../src/api/contentStudioApi.ts";
 import {
+  calculateContentOutcomeMetrics,
   DEFAULT_CONTENT_STUDIO_INDICATORS,
   decisionPointIndex,
   selectedContentStudioMaPeriods,
@@ -23,6 +24,29 @@ import {
   formatCandleTooltipDate,
 } from "../src/lib/chart/candleDateDisplay.ts";
 import { toVisibleMovingAverageData } from "../src/lib/chart/indicators/seriesData.ts";
+
+function revealedCase(
+  futureCandles: RevealedContentCase["candles"],
+): RevealedContentCase {
+  return {
+    caseKey: "opaque-case",
+    symbolId: 1,
+    market: "KOSPI",
+    ticker: "000001",
+    name: "Example",
+    currency: "KRW",
+    startDate: "2024-01-01",
+    blindThroughDate: "2024-01-02",
+    endDate: futureCandles.at(-1)?.date ?? "2024-01-02",
+    analysisBars: 2,
+    futureBars: futureCandles.length,
+    candles: [
+      { idx: 0, date: "2024-01-01", o: 90, h: 100, l: 85, c: 95, v: 100 },
+      { idx: 1, date: "2024-01-02", o: 95, h: 105, l: 92, c: 100, v: 120 },
+      ...futureCandles,
+    ],
+  };
+}
 
 const contentCase: BlindContentCase = {
   caseKey: "opaque-case",
@@ -85,6 +109,41 @@ test("the decision point stays at the original blind boundary after BACK and NEX
     decisionPointIndex({ ...productionCase, visibleThroughIndex: 119 }),
     79,
   );
+});
+
+test("revealed result metrics use the decision close and every post-decision low", () => {
+  const metrics = calculateContentOutcomeMetrics(revealedCase([
+    { idx: 2, date: "2024-01-03", o: 100, h: 108, l: 95, c: 105, v: 130 },
+    { idx: 3, date: "2024-01-04", o: 105, h: 126, l: 90, c: 125, v: 140 },
+  ]));
+
+  assert.ok(metrics);
+  assert.equal(metrics.decisionClose, 100);
+  assert.equal(metrics.resultClose, 125);
+  assert.equal(metrics.tradingDays, 2);
+  assert.equal(metrics.closeChangePercent, 25);
+  assert.equal(metrics.lowestLow, 90);
+  assert.equal(metrics.lowestLowDate, "2024-01-04");
+  assert.ok(Math.abs(metrics.declineFromDecisionPercent - (-10)) < 1e-10);
+});
+
+test("post-decision decline is zero when every future low stays above the decision close", () => {
+  const metrics = calculateContentOutcomeMetrics(revealedCase([
+    { idx: 2, date: "2024-01-03", o: 102, h: 110, l: 101, c: 108, v: 130 },
+    { idx: 3, date: "2024-01-04", o: 108, h: 120, l: 104, c: 115, v: 140 },
+  ]));
+
+  assert.ok(metrics);
+  assert.equal(metrics.lowestLow, 101);
+  assert.equal(metrics.lowestLowDate, "2024-01-03");
+  assert.equal(metrics.declineFromDecisionPercent, 0);
+});
+
+test("revealed result metrics reject missing or invalid future OHLC", () => {
+  assert.equal(calculateContentOutcomeMetrics(revealedCase([])), null);
+  assert.equal(calculateContentOutcomeMetrics(revealedCase([
+    { idx: 2, date: "2024-01-03", o: 100, h: 90, l: 95, c: 105, v: 130 },
+  ])), null);
 });
 
 test("content studio indicators default to SMA 20, SMA 60, and volume only", () => {
@@ -223,11 +282,17 @@ test("content studio is protected by the backend-authoritative admin access chec
   assert.match(page, /contentCase\.visibleThroughIndex/);
   assert.match(page, /data-admin-case-info/);
   assert.match(page, /copyMetadataValue/);
+  assert.match(page, /calculateContentOutcomeMetrics\(reveal\)/);
+  assert.match(page, /outcomeMetricsTitle/);
   const captureFrameSource = page.slice(
     page.indexOf("const CaptureFrame"),
     page.indexOf("function CapturePreview"),
   );
   assert.doesNotMatch(captureFrameSource, /data-admin-case-info/);
+  assert.doesNotMatch(captureFrameSource, /chartTitle|chartSubtitle|captureQuestion|licensing/);
+  assert.doesNotMatch(captureFrameSource, /outcomeMetrics|closeChangePercent|lowestLow/);
+  assert.match(captureFrameSource, /height=\{1190\}/);
+  assert.match(captureFrameSource, /plotBottomInset: 32/);
   assert.match(page, /indicatorSettings=\{indicatorSettings\}/);
   assert.match(page, /toPng\(frame/);
   assert.match(page, /if \(reveal\) return toRevealedChartCandles\(reveal\)/);
@@ -237,4 +302,5 @@ test("content studio is protected by the backend-authoritative admin access chec
   assert.match(chart, /decisionPointMarker\?: DecisionPointMarker/);
   assert.match(chart, /border-l-\[3px\]/);
   assert.match(chart, /text-\[16px\]/);
+  assert.match(chart, /bottom: decisionPointMarker\.plotBottomInset \?\? 0/);
 });

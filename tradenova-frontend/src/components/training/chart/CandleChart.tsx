@@ -72,6 +72,7 @@ export type TradeChartMarker = {
 export type DecisionPointMarker = {
   candleIndex: number;
   label: string;
+  plotBottomInset?: number;
 };
 
 type Props = {
@@ -915,13 +916,22 @@ export default function CandleChart({
         )}
       </div>
 
-      <div className="relative w-full" style={{ height: mainHeight }}>
+      <div
+        className="relative w-full"
+        style={{
+          height: mainHeight,
+          overflow: decisionPointMarker?.plotBottomInset == null ? undefined : "hidden",
+        }}
+      >
         <div ref={mainContainerRef} className="h-full w-full" />
         {decisionPointMarker && decisionPointX != null && (
           <div
             data-decision-point-marker
-            className="pointer-events-none absolute inset-y-0 z-10 border-l-[3px] border-dashed border-emerald-400"
-            style={{ left: decisionPointX }}
+            className="pointer-events-none absolute top-0 z-10 border-l-[3px] border-dashed border-emerald-400"
+            style={{
+              left: decisionPointX,
+              bottom: decisionPointMarker.plotBottomInset ?? 0,
+            }}
           >
             <span className="absolute right-3 top-3 whitespace-nowrap rounded-md border border-emerald-300/60 bg-[#08110d]/95 px-3 py-2 text-[16px] font-bold tracking-[0.08em] text-emerald-200 shadow-lg shadow-black/40">
               {decisionPointMarker.label}
