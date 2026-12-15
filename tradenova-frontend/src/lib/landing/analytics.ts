@@ -6,6 +6,10 @@ export const LANDING_EVENT_NAMES = [
   "beta_form_submit",
   "beta_form_success",
   "beta_form_error",
+  "demo_started",
+  "demo_decision_submitted",
+  "demo_completed",
+  "demo_beta_cta_clicked",
 ] as const;
 
 export type LandingEventName = (typeof LANDING_EVENT_NAMES)[number];
