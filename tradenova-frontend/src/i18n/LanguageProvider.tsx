@@ -13,7 +13,9 @@ const LanguageContext = createContext<LanguageContextValue | null>(null);
 
 export function LanguageProvider({ children }: { children: ReactNode }) {
   const [language, setLanguageState] = useState<Language>(() =>
-    typeof window === "undefined" ? DEFAULT_LANGUAGE : resolveInitialLanguage(window.localStorage),
+    typeof window === "undefined"
+      ? DEFAULT_LANGUAGE
+      : resolveInitialLanguage(window.localStorage, window.navigator.language),
   );
 
   const setLanguage = (nextLanguage: Language) => {

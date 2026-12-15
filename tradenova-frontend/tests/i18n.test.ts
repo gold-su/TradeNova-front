@@ -5,6 +5,7 @@ import {
   DEFAULT_LANGUAGE,
   LANGUAGE_STORAGE_KEY,
   persistLanguage,
+  resolveBrowserLanguage,
   resolveInitialLanguage,
 } from "../src/i18n/language.ts";
 import { landingMessages } from "../src/i18n/resources/landing.ts";
@@ -14,16 +15,24 @@ import {
   PUBLIC_LANDING_NAV_ITEMS,
 } from "../src/lib/landing/navigation.ts";
 
-test("English is the default language when no valid preference is stored", () => {
+test("English remains the fallback when no valid preference or Korean browser locale exists", () => {
   assert.equal(DEFAULT_LANGUAGE, "en");
   assert.equal(resolveInitialLanguage(), "en");
   assert.equal(resolveInitialLanguage({ getItem: () => null }), "en");
-  assert.equal(resolveInitialLanguage({ getItem: () => "ja" }), "en");
+  assert.equal(resolveInitialLanguage({ getItem: () => "ja" }, "ja-JP"), "en");
+  assert.equal(resolveBrowserLanguage("en-US"), "en");
+  assert.equal(resolveBrowserLanguage("ja-JP"), "en");
 });
 
-test("a saved English or Korean preference wins and persists under one stable key", () => {
-  assert.equal(resolveInitialLanguage({ getItem: () => "ko" }), "ko");
-  assert.equal(resolveInitialLanguage({ getItem: () => "en" }), "en");
+test("Korean browser locales select Korean only when no saved choice exists", () => {
+  assert.equal(resolveInitialLanguage({ getItem: () => null }, "ko"), "ko");
+  assert.equal(resolveInitialLanguage({ getItem: () => null }, "ko-KR"), "ko");
+  assert.equal(resolveInitialLanguage({ getItem: () => null }, "KO-kr"), "ko");
+});
+
+test("a saved English or Korean preference overrides browser detection and persists", () => {
+  assert.equal(resolveInitialLanguage({ getItem: () => "ko" }, "en-US"), "ko");
+  assert.equal(resolveInitialLanguage({ getItem: () => "en" }, "ko-KR"), "en");
 
   const writes: Array<[string, string]> = [];
   persistLanguage({
@@ -31,6 +40,25 @@ test("a saved English or Korean preference wins and persists under one stable ke
     setItem: (key, value) => writes.push([key, value]),
   }, "ko");
   assert.deepEqual(writes, [[LANGUAGE_STORAGE_KEY, "ko"]]);
+});
+
+test("blocked storage safely falls back to the browser locale", () => {
+  const blockedStorage = {
+    getItem: () => {
+      throw new Error("blocked");
+    },
+  };
+
+  assert.equal(resolveInitialLanguage(blockedStorage, "ko-KR"), "ko");
+});
+
+test("the document language is resolved before React mounts", () => {
+  const main = readFileSync(new URL("../src/main.tsx", import.meta.url), "utf8");
+  const languageAssignment = main.indexOf("document.documentElement.lang = resolveInitialLanguage");
+  const reactMount = main.indexOf("createRoot(");
+
+  assert.ok(languageAssignment >= 0);
+  assert.ok(reactMount > languageAssignment);
 });
 
 test("semantic resources contain natural EN and KO product copy", () => {
