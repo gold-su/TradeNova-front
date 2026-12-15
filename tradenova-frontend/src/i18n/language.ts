@@ -9,14 +9,25 @@ export function isLanguage(value: unknown): value is Language {
   return value === "en" || value === "ko";
 }
 
-export function resolveInitialLanguage(storage?: Pick<Storage, "getItem"> | null): Language {
-  if (!storage) return DEFAULT_LANGUAGE;
+export function resolveBrowserLanguage(browserLanguage?: string | null): Language {
+  const normalized = browserLanguage?.trim().toLowerCase();
+  return normalized === "ko" || normalized?.startsWith("ko-")
+    ? "ko"
+    : DEFAULT_LANGUAGE;
+}
+
+export function resolveInitialLanguage(
+  storage?: Pick<Storage, "getItem"> | null,
+  browserLanguage?: string | null,
+): Language {
   try {
-    const stored = storage.getItem(LANGUAGE_STORAGE_KEY);
-    return isLanguage(stored) ? stored : DEFAULT_LANGUAGE;
+    const stored = storage?.getItem(LANGUAGE_STORAGE_KEY);
+    if (isLanguage(stored)) return stored;
   } catch {
-    return DEFAULT_LANGUAGE;
+    // Browser language remains available when storage is blocked.
   }
+
+  return resolveBrowserLanguage(browserLanguage);
 }
 
 export function persistLanguage(storage: LanguageStorage | null | undefined, language: Language) {
