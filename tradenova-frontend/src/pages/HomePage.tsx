@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { useLocation } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import {
   ArrowDown,
   ArrowRight,
@@ -104,14 +104,24 @@ export default function HomePage() {
               <Button
                 size="lg"
                 className="h-11 px-6"
+                asChild
+              >
+                <Link to="/demo">
+                  {t("demo.demoCta")} <ArrowRight aria-hidden="true" />
+                </Link>
+              </Button>
+              <Button
+                size="lg"
+                variant="outline"
+                className="h-11 bg-transparent px-6"
                 onClick={() => openBetaForm("hero")}
               >
                 {t("landing.hero.primary")} <ArrowRight aria-hidden="true" />
               </Button>
               <Button
                 size="lg"
-                variant="outline"
-                className="h-11 bg-transparent px-6"
+                variant="ghost"
+                className="h-11 px-5 text-muted-foreground hover:text-foreground"
                 onClick={() => scrollToSection("how-it-works")}
               >
                 {t("landing.hero.secondary")} <ArrowDown aria-hidden="true" />

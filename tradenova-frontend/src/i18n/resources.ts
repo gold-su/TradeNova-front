@@ -5,10 +5,11 @@ import { trainingMessages } from "./resources/training";
 import { mypageMessages } from "./resources/mypage";
 import { growthMessages } from "./resources/growth";
 import { communityMessages } from "./resources/community";
+import { demoMessages } from "./resources/demo";
 
 export const resources = {
-  en: { common: commonMessages.en, auth: authMessages.en, landing: landingMessages.en, training: trainingMessages.en, mypage: mypageMessages.en, growth: growthMessages.en, community: communityMessages.en },
-  ko: { common: commonMessages.ko, auth: authMessages.ko, landing: landingMessages.ko, training: trainingMessages.ko, mypage: mypageMessages.ko, growth: growthMessages.ko, community: communityMessages.ko },
+  en: { common: commonMessages.en, auth: authMessages.en, landing: landingMessages.en, demo: demoMessages.en, training: trainingMessages.en, mypage: mypageMessages.en, growth: growthMessages.en, community: communityMessages.en },
+  ko: { common: commonMessages.ko, auth: authMessages.ko, landing: landingMessages.ko, demo: demoMessages.ko, training: trainingMessages.ko, mypage: mypageMessages.ko, growth: growthMessages.ko, community: communityMessages.ko },
 } as const;
 
 export type Language = keyof typeof resources;

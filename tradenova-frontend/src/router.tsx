@@ -6,6 +6,7 @@ import { ProtectedRoute } from "@/components/auth/ProtectedRoute";
 import { PublicBetaGate } from "@/components/beta/PublicBetaGate";
 
 import HomePage from "@/pages/HomePage";
+import DemoPage from "@/pages/DemoPage";
 import LoginPage from "@/pages/LoginPage";
 import SignupPage from "@/pages/SignupPage";
 import TrainingSessionPage from "@/pages/training/TrainingSessionPage";
@@ -26,6 +27,7 @@ export const router = createBrowserRouter([
         element: <AppLayout />,
         children: [
             { path: "/", element: <HomePage /> },
+            { path: "/demo", element: <DemoPage /> },
             {
                 path: "/training",
                 element: (

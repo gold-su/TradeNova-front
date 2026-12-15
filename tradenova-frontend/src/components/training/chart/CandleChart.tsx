@@ -87,6 +87,7 @@ type Props = {
   drawingEditingEnabled?: boolean;
   drawingRailCollapsed?: boolean;
   onToggleDrawingRail?: () => void;
+  dateDisplayMode?: "ACTUAL" | "HIDDEN";
 };
 
 function formatTooltipDate(timestamp: number, locale: string) {
@@ -130,6 +131,7 @@ export default function CandleChart({
   drawingEditingEnabled = false,
   drawingRailCollapsed = false,
   onToggleDrawingRail,
+  dateDisplayMode = "ACTUAL",
 }: Props) {
   const { language, t } = useI18n();
   const locale = language === "ko" ? "ko-KR" : "en-US";
@@ -289,6 +291,10 @@ export default function CandleChart({
               ? time * 1000
               : new Date(`${time.year}-${time.month}-${time.day}`).getTime();
 
+          if (dateDisplayMode === "HIDDEN") {
+            const candle = candleByTimeRef.current.get(Math.floor(timestamp / 1000));
+            return candle?.idx == null ? "—" : `#${candle.idx + 1}`;
+          }
           return formatTooltipDate(timestamp, locale);
         },
       },
@@ -315,6 +321,10 @@ export default function CandleChart({
               ? time * 1000
               : new Date(`${time.year}-${time.month}-${time.day}`).getTime();
 
+          if (dateDisplayMode === "HIDDEN") {
+            const candle = candleByTimeRef.current.get(Math.floor(timestamp / 1000));
+            return candle?.idx == null ? "" : `#${candle.idx + 1}`;
+          }
           return formatAxisMonth(timestamp, locale);
         },
       },
@@ -612,7 +622,7 @@ export default function CandleChart({
       setTooltip(null);
       setTradeTooltip(null);
     };
-  }, [chartId, height, locale, mainHeight, showRsi, showMacd, subPaneHeight]);
+  }, [chartId, dateDisplayMode, height, locale, mainHeight, showRsi, showMacd, subPaneHeight]);
 
   /**
    * 데이터 업데이트 effect
@@ -912,7 +922,9 @@ export default function CandleChart({
           className="pointer-events-none absolute z-20 w-[150px] rounded-lg border border-border/50 bg-background/95 px-3 py-2 text-[11px] shadow-xl backdrop-blur"
           style={tooltipStyle}
         >
-          {formatTooltipDate(tooltip.candle.t, locale)}
+          {dateDisplayMode === "HIDDEN" && tooltip.candle.idx != null
+            ? `#${tooltip.candle.idx + 1}`
+            : formatTooltipDate(tooltip.candle.t, locale)}
 
           <div className="grid grid-cols-2 gap-x-3 gap-y-0.5 text-muted-foreground">
             <span>{t("training.chart.open")}</span>
